@@ -52,6 +52,7 @@ class Graph:
     plt.grid(True, alpha=0.3)
     plt.axis("equal")
     plt.savefig(mapGraphPath)
+    plt.close()
     
   def drawTofGraph(
     self,
@@ -81,3 +82,4 @@ class Graph:
     plt.title("Neutron TOF spectrum")
     plt.grid(True)
     plt.savefig(tofGraphPath)
+    plt.close()

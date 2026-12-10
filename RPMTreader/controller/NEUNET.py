@@ -1,5 +1,6 @@
 import socket
 import os
+import time
 import numpy as np
 import threading
 
@@ -29,33 +30,61 @@ class NEUNET:
     print(text)
     return None
   
+  def recv_exact(self, sock, size):
+    data = bytearray()
+    while len(data) < size:
+      try:
+          chunk = sock.recv(size - len(data))
+      except socket.timeout:
+          break
+      if not chunk:
+          break
+      data.extend(chunk)
+    return bytes(data)
+  
   def measure(self, filePath, KP):
     self.NeunetUW.startMes()
     count_5b = 0
     self.running = True
-    cmd = bytes.fromhex("a3 00 00 00 00 07 a1 20")
+    cmd = bytes.fromhex("a3 00 00 00 00 00 c3 50")
     with open(filePath, "ab") as f:
       with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.connect((self.IP, self.TCPport))
+        sock.settimeout(0.05) 
           
+        remaining = bytearray()
         while count_5b < KP:
           sock.sendall(cmd)
-          header = sock.recv(4)
-          length = int.from_bytes(header, "big")*2
-          payload = sock.recv(4+length) if length > 0 else b""
+          header = self.recv_exact(sock, 4)
+          length = int.from_bytes(header, "big") * 2
+          payload = self.recv_exact(sock, length) if length > 0 else b""
 
-          events = bytearray()
-          pos = 0
-          while pos + 8 <= len(payload):
-            if payload[pos] in [0x5a, 0x5b, 0x5c]:
-              events.extend(payload[pos:pos+8])
-              pos += 8
-            else:
-              pos += 1
-          count_5b += events[::8].count(0x5B)
-          f.write(events)
+          if len(payload) != length:
+            print(f"WARNING: payload length = {len(payload)}, expected = {length}")
+          
+          f.write(payload)
           f.flush()
+          
+          VALID_MARKERS = [0x5A, 0x5B, 0x5C]
+          dump = bytearray()
+          data = remaining + payload
+          while len(data) >= 16:
+            if (data[0] in VALID_MARKERS
+                and data[8] in VALID_MARKERS):
+              dump.extend(data[:8])
+              data = data[8:]
+            else:
+              data = data[1:]
+          remaining = data
+          count_5b += dump[::8].count(0x5B)
           print(f"\rcurrent KP: {count_5b}", end="", flush=True)
+            
+          # f.write(dump)
+          # f.flush()
+          
+          if length == 0: time.sleep(0.05)
+          if length < 1000: time.sleep(0.01)
+            
     self.running = False
     print("finish RPMT")
     return None

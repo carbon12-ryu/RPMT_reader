@@ -66,19 +66,19 @@ class EDRread:
     # pulse pair (vertial and horizontal) in effectiveTime will be assumed as neutron count
     mask = (
       (np.abs(time - time_prev) <= self.settings["effectiveTime"])&
-      (np.abs(PSD - PSD_prev) <= 1) &
-      (self.settings["PL_min"]< PL) & (PL < self.settings["PL_max"]) &
-      (self.settings["PR_min"]< PR) & (PR < self.settings["PR_max"]) &
-      (self.settings["PL_min"]< PL_prev) & (PL_prev < self.settings["PL_max"]) &
-      (self.settings["PR_min"]< PR_prev) & (PR_prev < self.settings["PR_max"])
+      (np.abs(PSD.astype(np.int16) - PSD_prev.astype(np.int16)) <= 1) &
+      (PSD != PSD_prev) &
+      # due to NEUNET's setting, PR + PL is limited to 4095 or less.
+      (self.settings["LLD"] <= (PL+PR)/4 ) & ((PL+PR)/4 <= self.settings["HLD"]) &
+      (self.settings["LLD"] <= (PL_prev+PR_prev)/4 ) & ( (PL_prev+PR_prev)/4 <= self.settings["HLD"])
     )
     
-    nx = PL_prev[mask] / (PL_prev[mask] + PR_prev[mask])
-    ny = PL[mask] / (PL[mask] + PR[mask])
+    pha = PL / (PL + PR)
+    pha_prev = PL_prev / (PL_prev + PR_prev)
+
+    nx = np.where(PSD[mask] % 2 == 1, pha[mask], pha_prev[mask])
+    ny = np.where(PSD[mask] % 2 == 0, pha[mask], pha_prev[mask])
     nt = time[mask]
-      
-    swap_mask = PSD[mask] == 1 
-    ny[swap_mask], nx[swap_mask] = nx[swap_mask], ny[swap_mask]
     
     if xSwap:
       nx = 1-nx
